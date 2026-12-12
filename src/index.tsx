@@ -1,80 +1,77 @@
-import { ButtonItem, ConfirmModal, PanelSection, PanelSectionRow, showModal, staticClasses } from "@decky/ui";
+import { PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { FaChartLine } from "react-icons/fa";
 
-type ConfigState = {
-  path: string;
-  exists: boolean;
+type PluginState = {
+  configExists: boolean;
+  presets: boolean[];
 };
 
-const getConfig = callable<[], ConfigState>("get_config");
-const createConfig = callable<[], void>("create_config");
-const deleteConfig = callable<[], void>("delete_config");
+const getState = callable<[], PluginState>("get_state");
+const setConfig = callable<[enabled: boolean], void>("set_config");
+const setPreset = callable<[preset: number, enabled: boolean], void>("set_preset");
 
 function Content() {
-  const [config, setConfig] = useState<ConfigState>();
-  const [readFailed, setReadFailed] = useState(false);
+  const [state, setState] = useState<PluginState>();
+
+  const report = (title: string, caught: unknown) =>
+    toaster.toast({ title, body: String(caught) });
 
   const refresh = async () => {
     try {
-      setConfig(await getConfig());
-      setReadFailed(false);
+      setState(await getState());
     } catch (caught) {
-      setReadFailed(true);
+      report("Failed to read MangoHud config", caught);
     }
   };
 
-  const run = async (action: () => Promise<void>) => {
+  const update = async (next: PluginState, action: () => Promise<void>) => {
+    if (!state) return;
+    const previous = state;
+    setState(next);
     try {
       await action();
-      await refresh();
+      setState(await getState());
     } catch (caught) {
-      toaster.toast({ title: "MangoHud config change failed", body: String(caught) });
+      setState(previous);
+      report("MangoHud config change failed", caught);
     }
-  };
-
-  const confirmDelete = () => {
-    showModal(
-      <ConfirmModal
-        bDestructiveWarning
-        strTitle="Delete MangoHud config"
-        strDescription={`Delete ${config?.path}? MangoHud will fall back to its defaults.`}
-        strOKButtonText="Delete"
-        onOK={() => run(deleteConfig)}
-      />,
-    );
   };
 
   useEffect(() => {
     refresh();
   }, []);
 
-  const status = readFailed
-    ? { text: "Could not read MangoHud config", color: "#e74c3c" }
-    : !config
-      ? { text: "Checking...", color: undefined }
-      : config.exists
-        ? { text: "MangoHud config found", color: "#2ecc71" }
-        : { text: "MangoHud config not found", color: "#e74c3c" };
-
   return (
-    <PanelSection title="MangoHud config">
+    <PanelSection>
       <PanelSectionRow>
-        <div className={staticClasses.Text} style={{ color: status.color }}>
-          {status.text}
-        </div>
+        <ToggleField
+          label="MAIN TOGGLE"
+          checked={state?.configExists ?? false}
+          onChange={(enabled) =>
+            state && update({ ...state, configExists: enabled }, () => setConfig(enabled))
+          }
+        />
       </PanelSectionRow>
-      {config && (
-        <PanelSectionRow>
-          <ButtonItem
-            layout="below"
-            onClick={config.exists ? confirmDelete : () => run(createConfig)}
-          >
-            {config.exists ? "Delete config" : "Create config"}
-          </ButtonItem>
-        </PanelSectionRow>
-      )}
+      {state?.configExists &&
+        state.presets.map((enabled, index) => (
+          <PanelSectionRow key={index}>
+            <ToggleField
+              label={`Preset ${index + 1}`}
+              checked={enabled}
+              onChange={(value) =>
+                update(
+                  {
+                    ...state,
+                    presets: state.presets.map((current, i) => (i === index ? value : current)),
+                  },
+                  () => setPreset(index + 1, value),
+                )
+              }
+            />
+          </PanelSectionRow>
+        ))}
     </PanelSection>
   );
 }
