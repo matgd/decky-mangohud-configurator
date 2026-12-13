@@ -37,6 +37,8 @@ dist/
 
 __pycache__/
 
+.venv/
+
 /.yalc
 yalc.lock
 
