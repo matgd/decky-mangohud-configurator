@@ -1,16 +1,9 @@
 import { PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
-import { callable, definePlugin, toaster } from "@decky/api";
+import { definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { FaChartLine } from "react-icons/fa";
-
-type PluginState = {
-  configExists: boolean;
-  presets: boolean[];
-};
-
-const getState = callable<[], PluginState>("get_state");
-const setConfig = callable<[enabled: boolean], void>("set_config");
-const setPreset = callable<[preset: number, enabled: boolean], void>("set_preset");
+import { getState, setConfig, setPreset } from "./api";
+import { applyChange, toggleConfig, togglePreset, type PluginState } from "./state";
 
 function Content() {
   const [state, setState] = useState<PluginState>();
@@ -26,16 +19,14 @@ function Content() {
     }
   };
 
-  const update = async (next: PluginState, action: () => Promise<void>) => {
+  const update = async (next: PluginState, invoke: () => Promise<void>) => {
     if (!state) return;
     const previous = state;
     setState(next);
-    try {
-      await action();
-      setState(await getState());
-    } catch (caught) {
-      setState(previous);
-      report("MangoHud config change failed", caught);
+    const outcome = await applyChange(previous, invoke, getState);
+    setState(outcome.state);
+    if (!outcome.ok) {
+      report("MangoHud config change failed", outcome.error);
     }
   };
 
@@ -50,7 +41,7 @@ function Content() {
           label="MAIN TOGGLE"
           checked={state?.configExists ?? false}
           onChange={(enabled) =>
-            state && update({ ...state, configExists: enabled }, () => setConfig(enabled))
+            state && update(toggleConfig(state, enabled), () => setConfig(enabled))
           }
         />
       </PanelSectionRow>
@@ -61,13 +52,7 @@ function Content() {
               label={`Preset ${index + 1}`}
               checked={enabled}
               onChange={(value) =>
-                update(
-                  {
-                    ...state,
-                    presets: state.presets.map((current, i) => (i === index ? value : current)),
-                  },
-                  () => setPreset(index + 1, value),
-                )
+                update(togglePreset(state, index + 1, value), () => setPreset(index + 1, value))
               }
             />
           </PanelSectionRow>
