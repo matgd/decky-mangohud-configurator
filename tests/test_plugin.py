@@ -3,7 +3,7 @@ import pathlib
 
 import pytest
 
-from main import DEFAULT_CONFIG, PRESET_COUNT, PRESET_TEMPLATES, Plugin
+from main import PRESET_COUNT, PRESET_TEMPLATES, Plugin
 
 
 def call(coro):
@@ -33,7 +33,6 @@ def test_default_dir_comes_from_decky_home():
 def test_state_on_missing_dir_creates_nothing(tmp_path):
     plugin = make_plugin(tmp_path)
     assert state_of(plugin) == {
-        "config_exists": False,
         "config": None,
         "templates": list(PRESET_TEMPLATES),
         "presets": expected_presets({}),
@@ -42,8 +41,12 @@ def test_state_on_missing_dir_creates_nothing(tmp_path):
 
 
 def test_state_reports_parsed_config(tmp_path):
-    plugin = make_plugin(tmp_path)
-    call(plugin.set_config(True))
+    mangohud_dir = tmp_path / "MangoHud"
+    mangohud_dir.mkdir()
+    (mangohud_dir / "MangoHud.conf").write_text(
+        "fps\nframetime\ncpu_temp\ngpu_temp\nram\nposition=top-left\n"
+    )
+    plugin = Plugin(mangohud_dir=mangohud_dir)
     assert state_of(plugin)["config"] == {
         "fps": True,
         "frametime": True,
@@ -53,29 +56,6 @@ def test_state_reports_parsed_config(tmp_path):
         "position": "top-left",
         "extra": [],
     }
-
-
-def test_state_config_is_null_after_disable(tmp_path):
-    plugin = make_plugin(tmp_path)
-    call(plugin.set_config(True))
-    call(plugin.set_config(False))
-    assert state_of(plugin)["config"] is None
-
-
-def test_enable_config_creates_default(tmp_path):
-    plugin = make_plugin(tmp_path)
-    call(plugin.set_config(True))
-    conf = tmp_path / "MangoHud" / "MangoHud.conf"
-    assert conf.read_text() == DEFAULT_CONFIG
-    assert state_of(plugin)["config_exists"] is True
-
-
-def test_disable_config_removes_file(tmp_path):
-    plugin = make_plugin(tmp_path)
-    call(plugin.set_config(True))
-    call(plugin.set_config(False))
-    assert not (tmp_path / "MangoHud" / "MangoHud.conf").exists()
-    assert state_of(plugin)["config_exists"] is False
 
 
 def test_preset_toggle_lifecycle(tmp_path):
@@ -112,27 +92,6 @@ def test_foreign_sections_survive_preset_toggle(tmp_path):
     plugin = Plugin(mangohud_dir=mangohud_dir)
     call(plugin.set_preset(2, False))
     assert presets.read_text() == "# top comment\n\n[other]\nram=1\n\n[preset 4]\n"
-
-
-def test_disabling_config_keeps_presets(tmp_path):
-    plugin = make_plugin(tmp_path)
-    call(plugin.set_config(True))
-    call(plugin.set_preset(2, True))
-    call(plugin.set_config(False))
-
-    state = state_of(plugin)
-    assert state["config_exists"] is False
-    assert state["presets"] == expected_presets({2: "None"})
-    assert (tmp_path / "MangoHud" / "presets.conf").exists()
-
-
-def test_preset_state_survives_config_cycle(tmp_path):
-    plugin = make_plugin(tmp_path)
-    call(plugin.set_config(True))
-    call(plugin.set_preset(1, True))
-    call(plugin.set_config(False))
-    call(plugin.set_config(True))
-    assert state_of(plugin)["presets"] == expected_presets({1: "None"})
 
 
 def test_invalid_preset_number_raises(tmp_path):

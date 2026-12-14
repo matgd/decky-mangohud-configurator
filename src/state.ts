@@ -206,15 +206,10 @@ export type PresetState = {
 };
 
 export type PluginState = {
-  config_exists: boolean;
   config: MangoHudConfig | null;
   templates: string[];
   presets: PresetState[];
 };
-
-export function toggleConfig(state: PluginState, enabled: boolean): PluginState {
-  return { ...state, config_exists: enabled };
-}
 
 export function togglePreset(state: PluginState, preset: number, enabled: boolean): PluginState {
   if (!Number.isInteger(preset) || preset < 1 || preset > state.presets.length) {

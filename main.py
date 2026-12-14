@@ -312,17 +312,6 @@ def config_to_dict(config: MangoHudConfig) -> dict:
     }
 
 
-DEFAULT_CONFIG = serialize_config(
-    MangoHudConfig(
-        fps=True,
-        frametime=True,
-        cpu_temp=True,
-        gpu_temp=True,
-        ram=True,
-        position="top-left",
-    )
-)
-
 PRESET_BODY = "fps\n"
 PRESET_COUNT = 5
 
@@ -458,18 +447,10 @@ class Plugin:
             config = config_to_dict(parse_config(self.config_path.read_text()))
         sections = self._read_sections()
         return {
-            "config_exists": self.config_path.is_file(),
             "config": config,
             "templates": list(PRESET_TEMPLATES),
             "presets": preset_states(sections),
         }
-
-    async def set_config(self, enabled: bool) -> None:
-        if enabled:
-            self.config_path.parent.mkdir(parents=True, exist_ok=True)
-            self.config_path.write_text(DEFAULT_CONFIG)
-        else:
-            self.config_path.unlink(missing_ok=True)
 
     async def set_preset(self, preset: int, enabled: bool) -> None:
         self._write_sections(set_preset_in_sections(self._read_sections(), preset, enabled))

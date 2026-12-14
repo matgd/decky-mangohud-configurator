@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   applyChange,
   selectTemplate,
-  toggleConfig,
   togglePreset,
   type MangoHudConfig,
   type PluginState,
@@ -25,32 +24,10 @@ const preset = (enabled: boolean, template: string | null = null): PresetState =
 });
 
 const base: PluginState = {
-  config_exists: false,
   config: null,
   templates: ["Top-right 24h clock"],
   presets: [preset(false), preset(true, "None"), preset(false), preset(false), preset(true)],
 };
-
-describe("toggleConfig", () => {
-  it("flips config_exists and keeps presets and config", () => {
-    expect(toggleConfig(base, true)).toEqual({
-      config_exists: true,
-      config: null,
-      templates: base.templates,
-      presets: base.presets,
-    });
-  });
-
-  it("keeps the parsed config untouched", () => {
-    const withConfig: PluginState = { ...base, config: sampleConfig };
-    expect(toggleConfig(withConfig, true).config).toEqual(sampleConfig);
-  });
-
-  it("does not mutate the input state", () => {
-    toggleConfig(base, true);
-    expect(base.config_exists).toBe(false);
-  });
-});
 
 describe("togglePreset", () => {
   it("disables only the targeted preset, using 1-based numbers", () => {
@@ -69,11 +46,11 @@ describe("togglePreset", () => {
     expect(togglePreset(base, 2, false).presets[1]).toEqual(preset(false, null));
   });
 
-  it("keeps config_exists and config untouched", () => {
-    const withConfig: PluginState = { ...base, config_exists: true, config: sampleConfig };
+  it("keeps templates and config untouched", () => {
+    const withConfig: PluginState = { ...base, config: sampleConfig };
     const next = togglePreset(withConfig, 1, true);
-    expect(next.config_exists).toBe(true);
     expect(next.config).toEqual(sampleConfig);
+    expect(next.templates).toEqual(base.templates);
   });
 
   it("does not mutate the input state", () => {
@@ -119,13 +96,11 @@ describe("selectTemplate", () => {
 
 describe("applyChange", () => {
   const previous: PluginState = {
-    config_exists: true,
     config: sampleConfig,
     templates: base.templates,
     presets: [preset(true), preset(false), preset(false), preset(false), preset(false)],
   };
   const reloaded: PluginState = {
-    config_exists: false,
     config: null,
     templates: base.templates,
     presets: [preset(false), preset(false), preset(false), preset(false), preset(false)],

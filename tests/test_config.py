@@ -3,7 +3,6 @@ import dataclasses
 import pytest
 
 from main import (
-    DEFAULT_CONFIG,
     POSITIONS,
     MangoHudConfig,
     config_to_dict,
@@ -41,10 +40,6 @@ def test_every_param_is_optional():
         if f.name != "extra":
             assert getattr(config, f.name) is None
     assert config.extra == []
-
-
-def test_default_config_is_the_curated_preset():
-    assert DEFAULT_CONFIG == "fps\ncpu_temp\ngpu_temp\nram\nframetime\nposition=top-left\n"
 
 
 def test_unset_fields_are_omitted():
