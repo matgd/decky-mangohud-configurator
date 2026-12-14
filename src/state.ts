@@ -200,34 +200,77 @@ export type MangoHudConfig = {
   extra?: string[];
 };
 
+export type ParamKind = "bool" | "int" | "float" | "position" | "str";
+
+export type PresetItem = {
+  key: string;
+  kind: ParamKind;
+  value: boolean | number | string;
+};
+
 export type PresetState = {
   enabled: boolean;
   template: string | null;
+  items: PresetItem[];
 };
 
 export type PluginState = {
   config: MangoHudConfig | null;
   templates: string[];
+  param_kinds: Record<string, ParamKind>;
   presets: PresetState[];
 };
 
-export function togglePreset(state: PluginState, preset: number, enabled: boolean): PluginState {
+function presetIndex(state: PluginState, preset: number): number {
   if (!Number.isInteger(preset) || preset < 1 || preset > state.presets.length) {
     throw new RangeError(`preset must be between 1 and ${state.presets.length}`);
   }
-  const presets = state.presets.map((current, index) =>
-    index === preset - 1 ? { enabled, template: enabled ? "None" : null } : current,
+  return preset - 1;
+}
+
+export function togglePreset(state: PluginState, preset: number, enabled: boolean): PluginState {
+  const index = presetIndex(state, preset);
+  const presets = state.presets.map((current, position) =>
+    position === index ? { enabled, template: enabled ? "None" : null, items: [] } : current,
   );
   return { ...state, presets };
 }
 
 export function selectTemplate(state: PluginState, preset: number, template: string): PluginState {
-  if (!Number.isInteger(preset) || preset < 1 || preset > state.presets.length) {
-    throw new RangeError(`preset must be between 1 and ${state.presets.length}`);
-  }
-  const presets = state.presets.map((current, index) =>
-    index === preset - 1 ? { ...current, template } : current,
-  );
+  const index = presetIndex(state, preset);
+  const presets = state.presets.map((current, position) => {
+    if (position !== index) return current;
+    if (template === "None") {
+      return { enabled: current.enabled, template: "None", items: [] };
+    }
+    return { ...current, template };
+  });
+  return { ...state, presets };
+}
+
+export function setPresetItemValue(
+  state: PluginState,
+  preset: number,
+  key: string,
+  value: PresetItem["value"],
+): PluginState {
+  const index = presetIndex(state, preset);
+  const presets = state.presets.map((current, position) => {
+    if (position !== index) return current;
+    return {
+      ...current,
+      items: current.items.map((item) => (item.key === key ? { ...item, value } : item)),
+    };
+  });
+  return { ...state, presets };
+}
+
+export function removePresetItem(state: PluginState, preset: number, key: string): PluginState {
+  const index = presetIndex(state, preset);
+  const presets = state.presets.map((current, position) => {
+    if (position !== index) return current;
+    return { ...current, items: current.items.filter((item) => item.key !== key) };
+  });
   return { ...state, presets };
 }
 

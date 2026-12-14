@@ -7,3 +7,9 @@ export const setPresetTemplate = callable<
   [preset: number, template: string],
   void
 >("set_preset_template");
+export const addPresetItem = callable<[preset: number, key: string], void>("add_preset_item");
+export const setPresetItem = callable<
+  [preset: number, key: string, value: boolean | number | string],
+  void
+>("set_preset_item");
+export const removePresetItem = callable<[preset: number, key: string], void>("remove_preset_item");

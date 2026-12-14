@@ -1,9 +1,16 @@
-import { DropdownItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
+import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, ToggleField, showModal } from "@decky/ui";
 import { definePlugin, toaster } from "@decky/api";
 import { Fragment, useEffect, useState } from "react";
 import { FaChartLine } from "react-icons/fa";
+import { PresetItemsModal } from "./PresetItemsModal";
 import { getState, setPreset, setPresetTemplate } from "./api";
-import { applyChange, selectTemplate, togglePreset, type PluginState } from "./state";
+import {
+  applyChange,
+  selectTemplate,
+  togglePreset,
+  type PluginState,
+  type PresetItem,
+} from "./state";
 
 function Content() {
   const [state, setState] = useState<PluginState>();
@@ -30,6 +37,20 @@ function Content() {
     }
   };
 
+  const openItemsModal = (index: number, items: PresetItem[]) => {
+    if (!state) return;
+    showModal(
+      <PresetItemsModal
+        presetIndex={index}
+        initialItems={items}
+        paramKinds={state.param_kinds}
+        onDone={refresh}
+      />,
+      undefined,
+      { bNeverPopOut: true, popupHeight: 480 },
+    );
+  };
+
   useEffect(() => {
     refresh();
   }, []);
@@ -48,23 +69,33 @@ function Content() {
             />
           </PanelSectionRow>
           {preset.enabled && (
-            <PanelSectionRow>
-              <DropdownItem
-                label="Base template"
-                layout="below"
-                rgOptions={[
-                  { label: "None", data: "None" },
-                  ...state.templates.map((template) => ({ label: template, data: template })),
-                ]}
-                selectedOption={preset.template ?? "None"}
-                onChange={(option) =>
-                  update(
-                    selectTemplate(state, index + 1, String(option.data)),
-                    () => setPresetTemplate(index + 1, String(option.data)),
-                  )
-                }
-              />
-            </PanelSectionRow>
+            <>
+              <PanelSectionRow>
+                <DropdownItem
+                  label="Base template"
+                  layout="below"
+                  rgOptions={[
+                    { label: "None", data: "None" },
+                    ...state.templates.map((template) => ({ label: template, data: template })),
+                  ]}
+                  selectedOption={preset.template ?? "None"}
+                  onChange={(option) =>
+                    update(
+                      selectTemplate(state, index + 1, String(option.data)),
+                      () => setPresetTemplate(index + 1, String(option.data)),
+                    )
+                  }
+                />
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <ButtonItem
+                  layout="below"
+                  onClick={() => openItemsModal(index, preset.items)}
+                >
+                  Configure items…
+                </ButtonItem>
+              </PanelSectionRow>
+            </>
           )}
         </Fragment>
       ))}

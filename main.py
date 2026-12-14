@@ -1,8 +1,22 @@
+import functools
 import pathlib
 from dataclasses import Field, dataclass, field, fields
 from typing import Literal, get_args, get_origin
 
 import decky
+
+
+def log_rpc_errors(method):
+    @functools.wraps(method)
+    async def wrapper(self, *args, **kwargs):
+        try:
+            return await method(self, *args, **kwargs)
+        except Exception:
+            decky.logger.exception("%s failed", method.__name__)
+            raise
+
+    return wrapper
+
 
 POSITIONS = (
     "top-left",
@@ -312,22 +326,21 @@ def config_to_dict(config: MangoHudConfig) -> dict:
     }
 
 
-PRESET_BODY = "fps\n"
 PRESET_COUNT = 5
 
 PRESET_TEMPLATES = {
     "Top-right 24h clock": """\
-alpha = 0.6
-background_alpha = 0
-time_format = %H:%M
-offset_y = -6
-offset_x = 233
-position = top-right
-cpu_stats = 0
-gpu_stats = 0
-frame_timing = 0
-fps = 0
-width = 300
+alpha=0.6
+background_alpha=0
+time_format=%H:%M
+offset_y=-6
+offset_x=233
+position=top-right
+cpu_stats=0
+gpu_stats=0
+frame_timing=0
+fps=0
+width=300
 time
 time_no_label
 """,
@@ -380,8 +393,17 @@ def set_preset_in_sections(sections: list[Section], preset: int, enabled: bool) 
 
     kept = [section for section in sections if section[0] != header]
     if enabled:
-        kept.append((header, PRESET_BODY.splitlines()))
+        kept.append((header, []))
     return kept
+
+
+def preset_body_lines(sections: list[Section], preset: int) -> list[str]:
+    validate_preset(preset)
+    header = preset_header(preset)
+    for existing, lines in sections:
+        if existing == header:
+            return lines
+    raise ValueError(f"preset {preset} is not enabled")
 
 
 def apply_preset_template(sections: list[Section], preset: int, body: list[str]) -> list[Section]:
@@ -396,37 +418,137 @@ def apply_preset_template(sections: list[Section], preset: int, body: list[str])
     ]
 
 
-def _normalized_body(lines: list[str]) -> list[str]:
-    return [line.strip() for line in lines if line.strip()]
+def preset_body_config(body_lines: list[str]) -> MangoHudConfig:
+    return parse_config("\n".join(body_lines))
 
 
-def preset_template_name(lines: list[str]) -> str | None:
-    normalized = _normalized_body(lines)
-    if normalized == _normalized_body(PRESET_BODY.splitlines()):
+def config_body_lines(config: MangoHudConfig) -> list[str]:
+    return serialize_config(config).splitlines()
+
+
+def preset_template_name(config: MangoHudConfig) -> str | None:
+    if config == MangoHudConfig():
         return "None"
     for name, body in PRESET_TEMPLATES.items():
-        if normalized == _normalized_body(body.splitlines()):
+        if config == preset_body_config(body.splitlines()):
             return name
     return None
+
+
+def preset_items(config: MangoHudConfig) -> list[dict]:
+    items = []
+    for param in fields(config):
+        if param.name == "extra":
+            continue
+        value = getattr(config, param.name)
+        if value is None:
+            continue
+        items.append({"key": param.name, "kind": param_kind(param), "value": value})
+    return items
 
 
 def preset_states(sections: list[Section]) -> list[dict]:
     states = []
     for preset in range(1, PRESET_COUNT + 1):
-        body = next(
-            (lines for header, lines in sections if header == preset_header(preset)),
-            None,
-        )
+        header = preset_header(preset)
+        body = next((lines for existing, lines in sections if existing == header), None)
         if body is None:
-            states.append({"enabled": False, "template": None})
-        else:
-            states.append({"enabled": True, "template": preset_template_name(body)})
+            states.append({"enabled": False, "template": None, "items": []})
+            continue
+        config = preset_body_config(body)
+        states.append(
+            {
+                "enabled": True,
+                "template": preset_template_name(config),
+                "items": preset_items(config),
+            }
+        )
     return states
+
+
+def param_kinds() -> dict:
+    return {
+        param.name: param_kind(param)
+        for param in fields(MangoHudConfig())
+        if param.name != "extra"
+    }
+
+
+def find_param(key: str) -> Field:
+    for param in fields(MangoHudConfig()):
+        if param.name == key:
+            return param
+    raise ValueError(f"unknown parameter: {key}")
+
+
+def default_value(param: Field) -> bool | int | float | str:
+    kind = param_kind(param)
+    if kind == "bool":
+        return True
+    if kind == "position":
+        return "top-left"
+    if kind == "int":
+        return 0
+    if kind == "float":
+        return 0.0
+    return ""
+
+
+def coerce_value(param: Field, value: bool | int | float | str) -> bool | int | float | str:
+    kind = param_kind(param)
+    if kind == "bool":
+        if isinstance(value, bool):
+            return value
+    elif kind == "int":
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    elif kind == "float":
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+    elif kind == "position":
+        if value in POSITIONS:
+            return value
+    else:
+        return str(value)
+    raise ValueError(f"invalid value for {param.name}: {value!r}")
+
+
+def _without_extra_key(config: MangoHudConfig, key: str) -> MangoHudConfig:
+    config.extra = [
+        line
+        for line in config.extra
+        if line.strip().partition("=")[0].strip() != key
+    ]
+    return config
+
+
+def add_preset_item(sections: list[Section], preset: int, key: str) -> list[Section]:
+    param = find_param(key)
+    config = preset_body_config(preset_body_lines(sections, preset))
+    _without_extra_key(config, key)
+    setattr(config, key, default_value(param))
+    return apply_preset_template(sections, preset, config_body_lines(config))
+
+
+def set_preset_item(sections: list[Section], preset: int, key: str, value) -> list[Section]:
+    param = find_param(key)
+    config = preset_body_config(preset_body_lines(sections, preset))
+    _without_extra_key(config, key)
+    setattr(config, key, coerce_value(param, value))
+    return apply_preset_template(sections, preset, config_body_lines(config))
+
+
+def remove_preset_item(sections: list[Section], preset: int, key: str) -> list[Section]:
+    find_param(key)
+    config = preset_body_config(preset_body_lines(sections, preset))
+    setattr(config, key, None)
+    _without_extra_key(config, key)
+    return apply_preset_template(sections, preset, config_body_lines(config))
 
 
 def template_body(template: str) -> list[str]:
     if template == "None":
-        return PRESET_BODY.splitlines()
+        return []
     if template not in PRESET_TEMPLATES:
         raise ValueError(f"unknown template: {template}")
     return PRESET_TEMPLATES[template].splitlines()
@@ -441,6 +563,7 @@ class Plugin:
     async def _main(self):
         decky.logger.info("MangoHud Configurator loaded")
 
+    @log_rpc_errors
     async def get_state(self) -> dict:
         config = None
         if self.config_path.is_file():
@@ -449,16 +572,31 @@ class Plugin:
         return {
             "config": config,
             "templates": list(PRESET_TEMPLATES),
+            "param_kinds": param_kinds(),
             "presets": preset_states(sections),
         }
 
+    @log_rpc_errors
     async def set_preset(self, preset: int, enabled: bool) -> None:
         self._write_sections(set_preset_in_sections(self._read_sections(), preset, enabled))
 
+    @log_rpc_errors
     async def set_preset_template(self, preset: int, template: str) -> None:
         sections = self._read_sections()
         body = template_body(template)
         self._write_sections(apply_preset_template(sections, preset, body))
+
+    @log_rpc_errors
+    async def add_preset_item(self, preset: int, key: str) -> None:
+        self._write_sections(add_preset_item(self._read_sections(), preset, key))
+
+    @log_rpc_errors
+    async def set_preset_item(self, preset: int, key: str, value) -> None:
+        self._write_sections(set_preset_item(self._read_sections(), preset, key, value))
+
+    @log_rpc_errors
+    async def remove_preset_item(self, preset: int, key: str) -> None:
+        self._write_sections(remove_preset_item(self._read_sections(), preset, key))
 
     @property
     def config_path(self) -> pathlib.Path:
