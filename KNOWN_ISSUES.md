@@ -6,3 +6,4 @@
 - **Edit items...**
     - Layout looks terrible
     - Accepting value changes with R2 doesn't save them and closes the modal
+    - Editing a text field and accepting with the "A" button crashes Decky, leaving an unreadable, blurred message in the background
