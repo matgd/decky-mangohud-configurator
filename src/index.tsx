@@ -1,9 +1,15 @@
-import { PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
+import { DropdownItem, PanelSection, PanelSectionRow, ToggleField } from "@decky/ui";
 import { definePlugin, toaster } from "@decky/api";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { FaChartLine } from "react-icons/fa";
-import { getState, setConfig, setPreset } from "./api";
-import { applyChange, toggleConfig, togglePreset, type PluginState } from "./state";
+import { getState, setConfig, setPreset, setPresetTemplate } from "./api";
+import {
+  applyChange,
+  selectTemplate,
+  toggleConfig,
+  togglePreset,
+  type PluginState,
+} from "./state";
 
 function Content() {
   const [state, setState] = useState<PluginState>();
@@ -46,16 +52,37 @@ function Content() {
         />
       </PanelSectionRow>
       {state?.config_exists &&
-        state.presets.map((enabled, index) => (
-          <PanelSectionRow key={index}>
-            <ToggleField
-              label={`Preset ${index + 1}`}
-              checked={enabled}
-              onChange={(value) =>
-                update(togglePreset(state, index + 1, value), () => setPreset(index + 1, value))
-              }
-            />
-          </PanelSectionRow>
+        state.presets.map((preset, index) => (
+          <Fragment key={index}>
+            <PanelSectionRow>
+              <ToggleField
+                label={`Preset ${index + 1}`}
+                checked={preset.enabled}
+                onChange={(value) =>
+                  update(togglePreset(state, index + 1, value), () => setPreset(index + 1, value))
+                }
+              />
+            </PanelSectionRow>
+            {preset.enabled && (
+              <PanelSectionRow>
+                <DropdownItem
+                  label="Base template"
+                  layout="below"
+                  rgOptions={[
+                    { label: "None", data: "None" },
+                    ...state.templates.map((template) => ({ label: template, data: template })),
+                  ]}
+                  selectedOption={preset.template ?? "None"}
+                  onChange={(option) =>
+                    update(
+                      selectTemplate(state, index + 1, String(option.data)),
+                      () => setPresetTemplate(index + 1, String(option.data)),
+                    )
+                  }
+                />
+              </PanelSectionRow>
+            )}
+          </Fragment>
         ))}
     </PanelSection>
   );

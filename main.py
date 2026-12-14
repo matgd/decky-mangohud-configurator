@@ -326,6 +326,24 @@ DEFAULT_CONFIG = serialize_config(
 PRESET_BODY = "fps\n"
 PRESET_COUNT = 5
 
+PRESET_TEMPLATES = {
+    "Top-right 24h clock": """\
+alpha = 0.6
+background_alpha = 0
+time_format = %H:%M
+offset_y = -6
+offset_x = 233
+position = top-right
+cpu_stats = 0
+gpu_stats = 0
+frame_timing = 0
+fps = 0
+width = 300
+time
+time_no_label
+""",
+}
+
 Section = tuple[str | None, list[str]]
 
 
@@ -365,11 +383,6 @@ def serialize_sections(sections: list[Section]) -> str:
     return "\n\n".join(blocks) + "\n"
 
 
-def presets_present(sections: list[Section]) -> list[bool]:
-    headers = {header for header, _ in sections if header is not None}
-    return [preset_header(n) in headers for n in range(1, PRESET_COUNT + 1)]
-
-
 def set_preset_in_sections(sections: list[Section], preset: int, enabled: bool) -> list[Section]:
     validate_preset(preset)
     header = preset_header(preset)
@@ -380,6 +393,54 @@ def set_preset_in_sections(sections: list[Section], preset: int, enabled: bool) 
     if enabled:
         kept.append((header, PRESET_BODY.splitlines()))
     return kept
+
+
+def apply_preset_template(sections: list[Section], preset: int, body: list[str]) -> list[Section]:
+    validate_preset(preset)
+    header = preset_header(preset)
+    if not any(existing == header for existing, _ in sections):
+        raise ValueError(f"preset {preset} is not enabled")
+
+    return [
+        (header, body) if existing == header else (existing, lines)
+        for existing, lines in sections
+    ]
+
+
+def _normalized_body(lines: list[str]) -> list[str]:
+    return [line.strip() for line in lines if line.strip()]
+
+
+def preset_template_name(lines: list[str]) -> str | None:
+    normalized = _normalized_body(lines)
+    if normalized == _normalized_body(PRESET_BODY.splitlines()):
+        return "None"
+    for name, body in PRESET_TEMPLATES.items():
+        if normalized == _normalized_body(body.splitlines()):
+            return name
+    return None
+
+
+def preset_states(sections: list[Section]) -> list[dict]:
+    states = []
+    for preset in range(1, PRESET_COUNT + 1):
+        body = next(
+            (lines for header, lines in sections if header == preset_header(preset)),
+            None,
+        )
+        if body is None:
+            states.append({"enabled": False, "template": None})
+        else:
+            states.append({"enabled": True, "template": preset_template_name(body)})
+    return states
+
+
+def template_body(template: str) -> list[str]:
+    if template == "None":
+        return PRESET_BODY.splitlines()
+    if template not in PRESET_TEMPLATES:
+        raise ValueError(f"unknown template: {template}")
+    return PRESET_TEMPLATES[template].splitlines()
 
 
 class Plugin:
@@ -395,10 +456,12 @@ class Plugin:
         config = None
         if self.config_path.is_file():
             config = config_to_dict(parse_config(self.config_path.read_text()))
+        sections = self._read_sections()
         return {
             "config_exists": self.config_path.is_file(),
             "config": config,
-            "presets": presets_present(self._read_sections()),
+            "templates": list(PRESET_TEMPLATES),
+            "presets": preset_states(sections),
         }
 
     async def set_config(self, enabled: bool) -> None:
@@ -410,6 +473,11 @@ class Plugin:
 
     async def set_preset(self, preset: int, enabled: bool) -> None:
         self._write_sections(set_preset_in_sections(self._read_sections(), preset, enabled))
+
+    async def set_preset_template(self, preset: int, template: str) -> None:
+        sections = self._read_sections()
+        body = template_body(template)
+        self._write_sections(apply_preset_template(sections, preset, body))
 
     @property
     def config_path(self) -> pathlib.Path:

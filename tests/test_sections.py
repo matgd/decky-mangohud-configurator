@@ -1,6 +1,17 @@
 import pytest
 
-from main import PRESET_COUNT, parse_sections, presets_present, serialize_sections, set_preset_in_sections
+from main import (
+    PRESET_BODY,
+    PRESET_COUNT,
+    PRESET_TEMPLATES,
+    apply_preset_template,
+    parse_sections,
+    preset_states,
+    preset_template_name,
+    serialize_sections,
+    set_preset_in_sections,
+    template_body,
+)
 
 
 def test_parse_empty_text():
@@ -29,7 +40,9 @@ def test_parse_keeps_body_lines_verbatim():
 
 def test_parse_padded_header_is_not_a_preset():
     sections = parse_sections("[ preset 1 ]\nfps\n")
-    assert presets_present(sections) == [False] * PRESET_COUNT
+    assert preset_states(sections) == [
+        {"enabled": False, "template": None}
+    ] * PRESET_COUNT
 
 
 def test_parse_preamble_multiple_sections_and_blank_lines():
@@ -106,7 +119,56 @@ def test_set_preset_invalid_number_raises():
             set_preset_in_sections([], preset, False)
 
 
-def test_presets_present_across_all_five():
+def test_preset_states_across_all_five():
     sections = parse_sections("[preset 5]\nfps\n\n[preset 1]\nfps\n")
-    assert presets_present(sections) == [True, False, False, False, True]
-    assert presets_present([]) == [False] * PRESET_COUNT
+    assert preset_states(sections) == [
+        {"enabled": True, "template": "None"},
+        {"enabled": False, "template": None},
+        {"enabled": False, "template": None},
+        {"enabled": False, "template": None},
+        {"enabled": True, "template": "None"},
+    ]
+    assert preset_states([]) == [{"enabled": False, "template": None}] * PRESET_COUNT
+
+
+def test_preset_template_name_matches_known_bodies():
+    template = PRESET_TEMPLATES["Top-right 24h clock"]
+    assert preset_template_name(template.splitlines()) == "Top-right 24h clock"
+    assert preset_template_name(PRESET_BODY.splitlines()) == "None"
+    assert preset_template_name(["cpu_temp"]) is None
+
+
+def test_preset_template_name_ignores_whitespace_and_blanks():
+    body = PRESET_TEMPLATES["Top-right 24h clock"].splitlines()
+    padded = [f"  {line}  " for line in body] + ["", "   "]
+    assert preset_template_name(padded) == "Top-right 24h clock"
+
+
+def test_template_body_resolves_names():
+    assert template_body("None") == PRESET_BODY.splitlines()
+    for name in PRESET_TEMPLATES:
+        assert template_body(name) == PRESET_TEMPLATES[name].splitlines()
+    with pytest.raises(ValueError):
+        template_body("nonexistent")
+
+
+def test_apply_preset_template_replaces_only_target_body():
+    body = ["time", "time_no_label"]
+    sections = parse_sections("# top\n[preset 1]\nfps\n\n[preset 2]\nram\n")
+    result = apply_preset_template(sections, 1, body)
+    assert result == [
+        (None, ["# top"]),
+        ("[preset 1]", ["time", "time_no_label"]),
+        ("[preset 2]", ["ram"]),
+    ]
+
+
+def test_apply_preset_template_requires_enabled_preset():
+    with pytest.raises(ValueError):
+        apply_preset_template([], 2, ["fps"])
+
+
+def test_apply_preset_template_invalid_number_raises():
+    for preset in (0, PRESET_COUNT + 1):
+        with pytest.raises(ValueError):
+            apply_preset_template([("[preset 1]", ["fps"])], preset, ["fps"])

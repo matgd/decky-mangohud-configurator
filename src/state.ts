@@ -200,10 +200,16 @@ export type MangoHudConfig = {
   extra?: string[];
 };
 
+export type PresetState = {
+  enabled: boolean;
+  template: string | null;
+};
+
 export type PluginState = {
   config_exists: boolean;
   config: MangoHudConfig | null;
-  presets: boolean[];
+  templates: string[];
+  presets: PresetState[];
 };
 
 export function toggleConfig(state: PluginState, enabled: boolean): PluginState {
@@ -214,7 +220,19 @@ export function togglePreset(state: PluginState, preset: number, enabled: boolea
   if (!Number.isInteger(preset) || preset < 1 || preset > state.presets.length) {
     throw new RangeError(`preset must be between 1 and ${state.presets.length}`);
   }
-  const presets = state.presets.map((current, index) => (index === preset - 1 ? enabled : current));
+  const presets = state.presets.map((current, index) =>
+    index === preset - 1 ? { enabled, template: enabled ? "None" : null } : current,
+  );
+  return { ...state, presets };
+}
+
+export function selectTemplate(state: PluginState, preset: number, template: string): PluginState {
+  if (!Number.isInteger(preset) || preset < 1 || preset > state.presets.length) {
+    throw new RangeError(`preset must be between 1 and ${state.presets.length}`);
+  }
+  const presets = state.presets.map((current, index) =>
+    index === preset - 1 ? { ...current, template } : current,
+  );
   return { ...state, presets };
 }
 
