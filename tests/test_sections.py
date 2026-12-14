@@ -1,6 +1,7 @@
 import pytest
 
 from main import (
+    NONE_TEMPLATE_BODY,
     POSITIONS,
     PRESET_COUNT,
     PRESET_TEMPLATES,
@@ -89,8 +90,19 @@ def test_serialize_round_trip_is_stable():
     assert once == twice
 
 
-def test_set_preset_adds_empty_section():
-    assert set_preset_in_sections([], 1, True) == [("[preset 1]", [])]
+def blank_items():
+    return [
+        {"key": "fps", "kind": "bool", "value": False},
+        {"key": "frame_timing", "kind": "bool", "value": False},
+        {"key": "cpu_stats", "kind": "bool", "value": False},
+        {"key": "gpu_stats", "kind": "bool", "value": False},
+    ]
+
+
+def test_set_preset_adds_blank_preset():
+    assert set_preset_in_sections([], 1, True) == [
+        ("[preset 1]", NONE_TEMPLATE_BODY.splitlines())
+    ]
 
 
 def test_set_preset_appends_after_existing_sections():
@@ -98,7 +110,7 @@ def test_set_preset_appends_after_existing_sections():
     assert set_preset_in_sections(sections, 2, True) == [
         (None, ["# top"]),
         ("[other]", ["ram=1"]),
-        ("[preset 2]", []),
+        ("[preset 2]", NONE_TEMPLATE_BODY.splitlines()),
     ]
 
 
@@ -129,17 +141,27 @@ def test_set_preset_invalid_number_raises():
 
 
 def test_preset_states_across_all_five():
-    sections = parse_sections("[preset 5]\n\n[preset 1]\n")
+    blank = NONE_TEMPLATE_BODY
+    sections = parse_sections(f"[preset 5]\n{blank}\n[preset 1]\n{blank}")
     assert preset_states(sections) == [
-        {"enabled": True, "template": "None", "items": []},
+        {"enabled": True, "template": "None", "items": blank_items()},
         {"enabled": False, "template": None, "items": []},
         {"enabled": False, "template": None, "items": []},
         {"enabled": False, "template": None, "items": []},
-        {"enabled": True, "template": "None", "items": []},
+        {"enabled": True, "template": "None", "items": blank_items()},
     ]
     assert preset_states([]) == [
         {"enabled": False, "template": None, "items": []}
     ] * PRESET_COUNT
+
+
+def test_empty_preset_body_is_custom():
+    sections = parse_sections("[preset 3]\n")
+    assert preset_states(sections)[2] == {
+        "enabled": True,
+        "template": None,
+        "items": [],
+    }
 
 
 def test_preset_states_report_items():
@@ -158,7 +180,10 @@ def test_preset_states_report_items():
 def test_preset_template_name_matches_structurally():
     template = preset_body_config(PRESET_TEMPLATES["Top-right 24h clock"].splitlines())
     assert preset_template_name(template) == "Top-right 24h clock"
-    assert preset_template_name(preset_body_config([])) == "None"
+    assert (
+        preset_template_name(preset_body_config(NONE_TEMPLATE_BODY.splitlines())) == "None"
+    )
+    assert preset_template_name(preset_body_config([])) is None
     assert preset_template_name(preset_body_config(["cpu_temp"])) is None
 
 
@@ -169,7 +194,7 @@ def test_preset_template_name_survives_whitespace_and_blanks():
 
 
 def test_template_body_resolves_names():
-    assert template_body("None") == []
+    assert template_body("None") == NONE_TEMPLATE_BODY.splitlines()
     for name in PRESET_TEMPLATES:
         assert template_body(name) == PRESET_TEMPLATES[name].splitlines()
     with pytest.raises(ValueError):

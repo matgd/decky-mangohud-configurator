@@ -1,0 +1,8 @@
+- **QAM**
+    - no backup/restore for Mangohud.conf
+- **Add items...** 
+    - modal has entries with white background
+    - no indication of more entries not showing up
+- **Edit items...**
+    - layout looks terrible
+    - accepting value changes with R2 doesn't save and exits modal

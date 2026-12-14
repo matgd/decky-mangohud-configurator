@@ -3,7 +3,13 @@ import pathlib
 
 import pytest
 
-from main import PRESET_COUNT, PRESET_TEMPLATES, Plugin, param_kinds
+from main import (
+    NONE_TEMPLATE_BODY,
+    PRESET_COUNT,
+    PRESET_TEMPLATES,
+    Plugin,
+    param_kinds,
+)
 
 
 def call(coro):
@@ -18,13 +24,24 @@ def state_of(plugin):
     return call(plugin.get_state())
 
 
+BLANK_ITEMS = [
+    {"key": "fps", "kind": "bool", "value": False},
+    {"key": "frame_timing", "kind": "bool", "value": False},
+    {"key": "cpu_stats", "kind": "bool", "value": False},
+    {"key": "gpu_stats", "kind": "bool", "value": False},
+]
+
+
 def expected_presets(enabled, items=None):
     items = items or {}
     return [
         {
             "enabled": n in enabled,
             "template": enabled.get(n),
-            "items": items.get(n, []) if n in enabled else [],
+            "items": items.get(
+                n,
+                BLANK_ITEMS if n in enabled and enabled.get(n) == "None" else [],
+            ),
         }
         for n in range(1, PRESET_COUNT + 1)
     ]
@@ -68,15 +85,18 @@ def test_preset_toggle_lifecycle(tmp_path):
     plugin = make_plugin(tmp_path)
     presets = tmp_path / "MangoHud" / "presets.conf"
 
+    blank = NONE_TEMPLATE_BODY
     call(plugin.set_preset(5, True))
     call(plugin.set_preset(1, True))
     call(plugin.set_preset(3, True))
-    assert presets.read_text() == "[preset 5]\n\n[preset 1]\n\n[preset 3]\n"
+    assert presets.read_text() == (
+        f"[preset 5]\n{blank}\n[preset 1]\n{blank}\n[preset 3]\n{blank}"
+    )
     assert state_of(plugin)["presets"] == expected_presets({1: "None", 3: "None", 5: "None"})
 
     call(plugin.set_preset(3, False))
     call(plugin.set_preset(5, False))
-    assert presets.read_text() == "[preset 1]\n"
+    assert presets.read_text() == f"[preset 1]\n{blank}"
     assert state_of(plugin)["presets"] == expected_presets({1: "None"})
 
     call(plugin.set_preset(1, False))
@@ -86,7 +106,9 @@ def test_preset_toggle_lifecycle(tmp_path):
 def test_preset_toggle_creates_missing_dir(tmp_path):
     plugin = make_plugin(tmp_path)
     call(plugin.set_preset(1, True))
-    assert (tmp_path / "MangoHud" / "presets.conf").read_text() == "[preset 1]\n"
+    assert (tmp_path / "MangoHud" / "presets.conf").read_text() == (
+        f"[preset 1]\n{NONE_TEMPLATE_BODY}"
+    )
 
 
 def test_foreign_sections_survive_preset_toggle(tmp_path):
@@ -128,7 +150,7 @@ def test_preset_template_none_restores_default_body(tmp_path):
     call(plugin.set_preset_template(2, "None"))
 
     presets = tmp_path / "MangoHud" / "presets.conf"
-    assert presets.read_text() == "[preset 2]\n"
+    assert presets.read_text() == f"[preset 2]\n{NONE_TEMPLATE_BODY}"
     assert state_of(plugin)["presets"][1] == expected_presets({2: "None"})[1]
 
 
@@ -140,7 +162,7 @@ def test_preset_template_keeps_other_sections(tmp_path):
 
     presets = tmp_path / "MangoHud" / "presets.conf"
     text = presets.read_text()
-    assert "[preset 3]\n" in text
+    assert f"[preset 3]\n{NONE_TEMPLATE_BODY}" in text
     body = PRESET_TEMPLATES["Top-right 24h clock"].rstrip("\n")
     assert f"[preset 1]\n{body}\n" in text
 
@@ -194,10 +216,12 @@ def test_add_preset_item(tmp_path):
     call(plugin.add_preset_item(1, "width"))
 
     presets = tmp_path / "MangoHud" / "presets.conf"
-    assert presets.read_text() == "[preset 1]\ntime\nwidth=0\n"
+    assert presets.read_text() == (
+        "[preset 1]\nfps=0\nframe_timing=0\ncpu_stats=0\ngpu_stats=0\ntime\nwidth=0\n"
+    )
 
     items = state_of(plugin)["presets"][0]["items"]
-    assert items == [
+    assert items == BLANK_ITEMS[:4] + [
         {"key": "time", "kind": "bool", "value": True},
         {"key": "width", "kind": "int", "value": 0},
     ]
@@ -213,7 +237,8 @@ def test_set_preset_item_value(tmp_path):
 
     presets = tmp_path / "MangoHud" / "presets.conf"
     assert presets.read_text() == (
-        "[preset 1]\ntime=0\nposition=bottom-center\nfps_limit=0,30,60\n"
+        "[preset 1]\nfps=0\nframe_timing=0\ncpu_stats=0\ngpu_stats=0\n"
+        "time=0\nposition=bottom-center\nfps_limit=0,30,60\n"
     )
 
 
@@ -224,8 +249,10 @@ def test_remove_preset_item(tmp_path):
     call(plugin.remove_preset_item(1, "time"))
 
     presets = tmp_path / "MangoHud" / "presets.conf"
-    assert presets.read_text() == "[preset 1]\n"
-    assert state_of(plugin)["presets"][0]["items"] == []
+    assert presets.read_text() == (
+        "[preset 1]\nfps=0\nframe_timing=0\ncpu_stats=0\ngpu_stats=0\n"
+    )
+    assert state_of(plugin)["presets"][0]["items"] == BLANK_ITEMS
 
 
 def test_item_ops_require_enabled_preset(tmp_path):

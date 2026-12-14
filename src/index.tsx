@@ -1,8 +1,8 @@
 import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow, ToggleField, showModal } from "@decky/ui";
 import { definePlugin, toaster } from "@decky/api";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { FaChartLine } from "react-icons/fa";
-import { PresetItemsModal } from "./PresetItemsModal";
+import { AddItemsModal, EditItemsModal } from "./PresetItemsModal";
 import { getState, setPreset, setPresetTemplate } from "./api";
 import {
   applyChange,
@@ -37,18 +37,24 @@ function Content() {
     }
   };
 
-  const openItemsModal = (index: number, items: PresetItem[]) => {
+  const openModal = (element: ReactNode) => {
+    showModal(element, undefined, { bNeverPopOut: true });
+  };
+
+  const openAddItems = (index: number, items: PresetItem[]) => {
     if (!state) return;
-    showModal(
-      <PresetItemsModal
+    openModal(
+      <AddItemsModal
         presetIndex={index}
         initialItems={items}
         paramKinds={state.param_kinds}
         onDone={refresh}
       />,
-      undefined,
-      { bNeverPopOut: true, popupHeight: 480 },
     );
+  };
+
+  const openEditItems = (index: number, items: PresetItem[]) => {
+    openModal(<EditItemsModal presetIndex={index} initialItems={items} onDone={refresh} />);
   };
 
   useEffect(() => {
@@ -90,9 +96,17 @@ function Content() {
               <PanelSectionRow>
                 <ButtonItem
                   layout="below"
-                  onClick={() => openItemsModal(index, preset.items)}
+                  onClick={() => openAddItems(index, preset.items)}
                 >
-                  Configure items…
+                  Add items…
+                </ButtonItem>
+              </PanelSectionRow>
+              <PanelSectionRow>
+                <ButtonItem
+                  layout="below"
+                  onClick={() => openEditItems(index, preset.items)}
+                >
+                  Edit items…
                 </ButtonItem>
               </PanelSectionRow>
             </>

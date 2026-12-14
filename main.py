@@ -328,6 +328,13 @@ def config_to_dict(config: MangoHudConfig) -> dict:
 
 PRESET_COUNT = 5
 
+NONE_TEMPLATE_BODY = """\
+cpu_stats=0
+gpu_stats=0
+frame_timing=0
+fps=0
+"""
+
 PRESET_TEMPLATES = {
     "Top-right 24h clock": """\
 alpha=0.6
@@ -393,7 +400,7 @@ def set_preset_in_sections(sections: list[Section], preset: int, enabled: bool) 
 
     kept = [section for section in sections if section[0] != header]
     if enabled:
-        kept.append((header, []))
+        kept.append((header, NONE_TEMPLATE_BODY.splitlines()))
     return kept
 
 
@@ -427,7 +434,8 @@ def config_body_lines(config: MangoHudConfig) -> list[str]:
 
 
 def preset_template_name(config: MangoHudConfig) -> str | None:
-    if config == MangoHudConfig():
+    none_config = preset_body_config(NONE_TEMPLATE_BODY.splitlines())
+    if config == none_config:
         return "None"
     for name, body in PRESET_TEMPLATES.items():
         if config == preset_body_config(body.splitlines()):
@@ -548,7 +556,7 @@ def remove_preset_item(sections: list[Section], preset: int, key: str) -> list[S
 
 def template_body(template: str) -> list[str]:
     if template == "None":
-        return []
+        return NONE_TEMPLATE_BODY.splitlines()
     if template not in PRESET_TEMPLATES:
         raise ValueError(f"unknown template: {template}")
     return PRESET_TEMPLATES[template].splitlines()
