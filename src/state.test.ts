@@ -1,22 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { applyChange, toggleConfig, togglePreset, type PluginState } from "./state";
+import {
+  applyChange,
+  toggleConfig,
+  togglePreset,
+  type MangoHudConfig,
+  type PluginState,
+} from "./state";
+
+const sampleConfig: MangoHudConfig = {
+  fps: true,
+  frametime: false,
+  cpu_temp: false,
+  gpu_temp: true,
+  ram: false,
+  position: "top-right",
+  extra: ["# custom", "font_size=24"],
+};
 
 const base: PluginState = {
-  configExists: false,
+  config_exists: false,
+  config: null,
   presets: [false, true, false, false, true],
 };
 
 describe("toggleConfig", () => {
-  it("flips configExists and keeps presets", () => {
+  it("flips config_exists and keeps presets and config", () => {
     expect(toggleConfig(base, true)).toEqual({
-      configExists: true,
+      config_exists: true,
+      config: null,
       presets: base.presets,
     });
   });
 
+  it("keeps the parsed config untouched", () => {
+    const withConfig: PluginState = { ...base, config: sampleConfig };
+    expect(toggleConfig(withConfig, true).config).toEqual(sampleConfig);
+  });
+
   it("does not mutate the input state", () => {
     toggleConfig(base, true);
-    expect(base.configExists).toBe(false);
+    expect(base.config_exists).toBe(false);
   });
 });
 
@@ -29,8 +52,11 @@ describe("togglePreset", () => {
     expect(togglePreset(base, 3, true).presets).toEqual([false, true, true, false, true]);
   });
 
-  it("keeps configExists untouched", () => {
-    expect(togglePreset(base, 1, true).configExists).toBe(false);
+  it("keeps config_exists and config untouched", () => {
+    const withConfig: PluginState = { ...base, config_exists: true, config: sampleConfig };
+    const next = togglePreset(withConfig, 1, true);
+    expect(next.config_exists).toBe(true);
+    expect(next.config).toEqual(sampleConfig);
   });
 
   it("does not mutate the input state", () => {
@@ -46,8 +72,16 @@ describe("togglePreset", () => {
 });
 
 describe("applyChange", () => {
-  const previous: PluginState = { configExists: true, presets: [true, false, false, false, false] };
-  const reloaded: PluginState = { configExists: false, presets: [false, false, false, false, false] };
+  const previous: PluginState = {
+    config_exists: true,
+    config: sampleConfig,
+    presets: [true, false, false, false, false],
+  };
+  const reloaded: PluginState = {
+    config_exists: false,
+    config: null,
+    presets: [false, false, false, false, false],
+  };
 
   it("returns the reloaded state after a successful change", async () => {
     let invoked = false;

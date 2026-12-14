@@ -23,8 +23,33 @@ def test_default_dir_comes_from_decky_home():
 
 def test_state_on_missing_dir_creates_nothing(tmp_path):
     plugin = make_plugin(tmp_path)
-    assert state_of(plugin) == {"config_exists": False, "presets": [False] * PRESET_COUNT}
+    assert state_of(plugin) == {
+        "config_exists": False,
+        "config": None,
+        "presets": [False] * PRESET_COUNT,
+    }
     assert not (tmp_path / "MangoHud").exists()
+
+
+def test_state_reports_parsed_config(tmp_path):
+    plugin = make_plugin(tmp_path)
+    call(plugin.set_config(True))
+    assert state_of(plugin)["config"] == {
+        "fps": True,
+        "frametime": True,
+        "cpu_temp": True,
+        "gpu_temp": True,
+        "ram": True,
+        "position": "top-left",
+        "extra": [],
+    }
+
+
+def test_state_config_is_null_after_disable(tmp_path):
+    plugin = make_plugin(tmp_path)
+    call(plugin.set_config(True))
+    call(plugin.set_config(False))
+    assert state_of(plugin)["config"] is None
 
 
 def test_enable_config_creates_default(tmp_path):

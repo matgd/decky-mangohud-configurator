@@ -39,13 +39,13 @@ function Content() {
       <PanelSectionRow>
         <ToggleField
           label="MAIN TOGGLE"
-          checked={state?.configExists ?? false}
+          checked={state?.config_exists ?? false}
           onChange={(enabled) =>
             state && update(toggleConfig(state, enabled), () => setConfig(enabled))
           }
         />
       </PanelSectionRow>
-      {state?.configExists &&
+      {state?.config_exists &&
         state.presets.map((enabled, index) => (
           <PanelSectionRow key={index}>
             <ToggleField
